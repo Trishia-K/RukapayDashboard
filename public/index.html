@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RukaPay Customer Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <img src="RP Hor Blue (2).png" alt="RukaPay Logo" style="height: 36px; width: auto;" />
+  </div>
+  <div class="header-right">
+    <span class="badge-prototype">Prototype dashboard</span>
+    <span class="header-meta" id="lastUpdated">Loading…</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Loading text -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <span>Loading subscriber analytics…</span>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="dashboard">
+
+    <div class="page-header">
+      <div class="page-title">Subscriber Analytics Dashboard</div>
+      <div class="page-subtitle">
+        Tracks the subscriber lifecycle from app download to registration, feature usage and transactions.
+
+      </div>
+    </div>
+
+    <!-- Scorecard Summary -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Overview</span>
+        <!--span class="section-desc">Key subscriber numbers at a glance</span-->
+      </div>
+      <div class="scorecard-grid" id="scorecard-grid">
+        <!-- Built by JS -->
+      </div>
+    </div>
+
+    <!-- Registration steps 
+         Download → Phone → OTP → NIN → Account → Wallet → First Tx -->
+   <div class="section">
+      <div class="section-header">
+        <span class="section-label">Registration Funnel</span>
+        <span class="section-desc">Where subscribers drop off during onboarding</span>
+      </div>
+
+      <div class="grid-2">
+        
+        <div class="panel">
+          <div class="panel-title">Onboarding Steps — Download to First Transaction</div>
+          <!--div class="panel-subtitle">Each bar shows users who reached that step. Drop-off notes explain the likely cause.</div-->
+          <div id="reg-funnel-container"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Registration Conversion Summary</div>
+          <div class="panel-subtitle">How many downloaders become active subscribers</div>
+          
+          <div id="reg-conversion-summary"></div>
+
+          <!--div style="margin-top: 20px;">
+            <div class="insight warn">
+              <span class="insight-icon">💡</span>
+              <div>
+                <strong>Marketing Recommendation</strong>
+                Consider adding a "Save & Continue Later" option at the NIN step so users can complete registration when they have their ID available. An SMS reminder 24 hours after abandonment could recover a significant portion of drop-offs.
+              </div>
+            </div>
+            <div class="insight info">
+              <span class="insight-icon">📌</span>
+              <div>
+                <strong>Note for Management</strong>
+                NIN is required by Bank of Uganda KYC regulations — it cannot be skipped. The solution is improving the experience around it, not removing it.
+              </div>
+            </div>
+          </div-->
+        </div>
+      </div>
+    </div>
+
+    <!-- 
+         Transaction
+         Step-by-step journeys per feature with drop-off reasons -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Transaction Funnels</span>
+        <span class="section-desc">Where subscribers stop mid-transaction and why</span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Select a Transaction Type</div>
+        <!--div class="panel-subtitle">Each funnel shows confirmed steps from RukaPay's actual app flow</div-->
+        <div class="funnel-tabs" id="funnel-tabs"></div>
+        <div id="funnel-panels"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Feature Usage</span>
+        <span class="section-desc">Which features are subscribers using more?</span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Feature Usage by Active Subscribers</div>
+        <div class="panel-subtitle">Ranked by number of sessions </div>
+        <div id="feature-bars"></div>
+      </div>
+    </div>
+
+  </div><!-- #dashboard -->
+</main>
+
+<!--JavaScript-->
+<script>
+
+  //  Utility helpers 
+
+  function pct(part, whole) {
+    if (!whole) return "0%";
+    return Math.round((part / whole) * 100) + "%";
+  }
+
+  function pctNum(part, whole) {
+    if (!whole) return 0;
+    return Math.round((part / whole) * 100);
+  }
+
+  function animateBars() {
+    requestAnimationFrame(() => {
+      document.querySelectorAll("[data-width]").forEach(el => {
+        el.style.width = el.dataset.width + "%";
+      });
+    });
+  }
+
+  // Scorecards 
+
+  function renderScorecards(s) {
+    const cards = [
+      {
+        cls: "sc-navy", icon: "⬇️",
+        label: "App Downloads",
+        value: s.totalDownloads.toLocaleString(),
+        sub: "From Play Store & App Store",
+      },
+      {
+        cls: "sc-blue", icon: "✅",
+        label: "Accounts Created",
+        value: s.totalRegistered.toLocaleString(),
+        sub: pct(s.totalRegistered, s.totalDownloads) + " of downloads",
+      },
+      {
+        cls: "sc-green", icon: "💳",
+        label: "Active Subscribers",
+        value: s.totalActive.toLocaleString(),
+        valueClass: "green",
+        sub: "Completed at least 1 transaction",
+      },
+      {
+        cls: "sc-danger", icon: "⚠️",
+        label: "NIN Drop-offs",
+        value: s.ninDropOff.toLocaleString(),
+        valueClass: "danger",
+        sub: "Abandoned at National ID step",
+      },
+      {
+        cls: "sc-warn", icon: "📊",
+        label: "Overall Conversion",
+        value: s.conversionRate + "%",
+        valueClass: "warn",
+        sub: "Download → First Transaction",
+      },
+      {
+        cls: "sc-mid", icon: "🏆",
+        label: "Top Feature",
+        value: "Airtime",
+        sub: "Most used by active subscribers",
+      },
+    ];
+
+    document.getElementById("scorecard-grid").innerHTML = cards.map(c => `
+      <div class="scorecard ${c.cls}">
+        <div class="scorecard-icon">${c.icon}</div>
+        <div class="scorecard-label">${c.label}</div>
+        <div class="scorecard-value ${c.valueClass || ''}">${c.value}</div>
+        <div class="scorecard-sub">${c.sub}</div>
+      </div>`).join("");
+  }
+
+  // Registration 
+
+  function renderRegistration(steps) {
+    const maxCount = steps[0].count;
+
+    document.getElementById("reg-funnel-container").innerHTML = steps.map(s => {
+      const isNIN    = s.label === "NIN Submitted";
+      const widthPct = pctNum(s.count, maxCount);
+      const hasNote  = s.dropped > 0;
+
+      return `
+        <div class="reg-funnel-step">
+          <div class="reg-funnel-meta">
+            <div class="reg-step-left">
+              <div class="step-number">${s.step}</div>
+              <span class="reg-step-name">${s.label}</span>
+            </div>
+            <span class="reg-step-count">${s.count.toLocaleString()} users</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" data-width="${widthPct}"></div>
+        </div>
+        ${hasNote && !isNIN ? `
+        <div class="drop-note normal">
+          ↓ ${s.dropped.toLocaleString()} dropped here — ${s.note}
+        </div>` : ''}
+      </div>`;
+    }).join("");
+
+    const downloaded   = steps[0].count;
+    const registered   = steps[4].count;
+    const walletFunded = steps[5].count;
+    const active       = steps[6].count;
+    const ninDrop      = steps[3].dropped;
+
+    document.getElementById("reg-conversion-summary").innerHTML = `
+      <div class="conversion-row" style="justify-content:flex-start; gap:0; flex-direction:column; border:none; padding:0;">
+
+        <div style="display:flex; justify-content:space-between; padding: 10px 0; border-bottom:1px solid var(--border);">
+          <span style="font-size:13px; color:var(--navy-200);">Downloaded app</span>
+          <span style="font-weight:700; font-size:15px;">${downloaded.toLocaleString()}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding: 10px 0; border-bottom:1px solid var(--border);">
+          <span style="font-size:13px; color:var(--navy-200);">Passed NIN step</span>
+          <span style="font-weight:700; font-size:15px;">${(downloaded - ninDrop).toLocaleString()} <span style="font-size:11px; color:var(--navy-200);">(${pct(downloaded - ninDrop, downloaded)} of downloads)</span></span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding: 10px 0; border-bottom:1px solid var(--border);">
+          <span style="font-size:13px; color:var(--navy-200);">Account created</span>
+          <span style="font-weight:700; font-size:15px;">${registered.toLocaleString()} <span style="font-size:11px; color:var(--navy-200);">(${pct(registered, downloaded)} of downloads)</span></span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding: 10px 0; border-bottom:1px solid var(--border);">
+          <span style="font-size:13px; color:var(--navy-200);">Wallet funded</span>
+          <span style="font-weight:700; font-size:15px;">${walletFunded.toLocaleString()} <span style="font-size:11px; color:var(--navy-200);">(${pct(walletFunded, downloaded)} of downloads)</span></span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding: 10px 0;">
+          <span style="font-size:13px; color:var(--navy-900); font-weight:600;">Active (1st transaction)</span>
+          <span style="font-weight:700; font-size:18px; color:var(--success);">${active.toLocaleString()} <span style="font-size:11px; color:var(--navy-200);">(${pct(active, downloaded)} of downloads)</span></span>
+        </div>
+
+        <div style="margin-top:16px; padding:14px; background:rgba(192,57,43,0.05); border-radius:8px; border:1px solid rgba(192,57,43,0.15);">
+          <div style="font-size:11px; color:var(--navy-200); margin-bottom:4px;">Biggest single drop-off</div>
+          <div style="font-size:22px; font-weight:700; color:var(--danger);">${ninDrop.toLocaleString()} users</div>
+          <div style="font-size:12px; color:#8b2020; margin-top:2px;">abandoned at NIN submission (${pct(ninDrop, downloaded)} of all downloaders)</div>
+        </div>
+
+      </div>`;
+  }
+
+  // Feature Usage 
+
+  const featureEmojis = {
+    "Buy Airtime":        "1",
+    "Scan to Pay (QR)":   "2",
+    "Send Money":         "3",
+    "Pay Bills":          "3",
+    "Wallet Transfer":    "5",
+    "USSD *289#":         "6",
+  };
+
+  const barClasses = ["fb-1","fb-2","fb-3","fb-4","fb-5","fb-6"];
+
+  function renderFeatures(features) {
+    const maxSessions = features[0].sessions;
+
+    document.getElementById("feature-bars").innerHTML = features.map((f, i) => `
+      <div class="feature-row">
+        <span class="feature-emoji">${featureEmojis[f.feature] || "⚙️"}</span>
+        <div class="feature-info">
+          <div class="feature-name">
+            <span>${f.feature}</span>
+            <span class="feature-sessions">${f.sessions.toLocaleString()} sessions</span>
+          </div>
+          <div class="feature-bar-track">
+            <div class="feature-bar-fill ${barClasses[i]}" data-width="${pctNum(f.sessions, maxSessions)}"></div>
+          </div>
+          <div class="feature-users">${f.users.toLocaleString()} unique users · ${f.description}</div>
+        </div>
+      </div>`).join("");
+  }
+
+  // Transactions
+
+  function renderFunnels(funnels) {
+    const keys   = Object.keys(funnels);
+    const labels = { scanToPay: "📷 Scan to Pay", sendMoney: "💸 Send Money", buyAirtime: "📶 Buy Airtime", payBills: "🧾 Pay Bills" };
+
+    document.getElementById("funnel-tabs").innerHTML = keys.map((k, i) => `
+      <button class="funnel-tab ${i === 0 ? 'active' : ''}" data-key="${k}">
+        ${labels[k] || k}
+      </button>`).join("");
+
+    document.getElementById("funnel-panels").innerHTML = keys.map((k, i) => {
+      const f        = funnels[k];
+      const maxCount = f.steps[0].count;
+      const first    = f.steps[0].count;
+      const last     = f.steps[f.steps.length - 1].count;
+      const convRate = pct(last, first);
+
+      const stepsHtml = f.steps.map(s => {
+        const widthPct = pctNum(s.count, maxCount);
+        return `
+          <div class="funnel-step">
+            <div class="funnel-step-meta">
+              <span class="funnel-step-name">${s.step}. ${s.label}</span>
+              <div class="funnel-step-right">
+                <span class="funnel-count">${s.count.toLocaleString()} users</span>
+                ${s.dropped > 0 ? `<span class="drop-badge">-${s.dropped} dropped</span>` : ''}
+              </div>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" data-width="${widthPct}"></div>
+            </div>
+            ${s.dropped > 0 ? `<div class="funnel-drop-reason">Likely cause: ${s.dropReason}</div>` : ''}
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="funnel-content ${i === 0 ? 'active' : ''}" data-key="${k}">
+          ${stepsHtml}
+          <div class="conversion-row">
+            <div class="conv-item">
+              <div class="conv-value">${first.toLocaleString()}</div>
+              <div class="conv-label">Started</div>
+            </div>
+            <div class="conv-arrow">→</div>
+            <div class="conv-item">
+              <div class="conv-value">${last.toLocaleString()}</div>
+              <div class="conv-label">Completed</div>
+            </div>
+            <div class="conv-arrow">=</div>
+            <div class="conv-item">
+              <div class="conv-value ${parseInt(convRate) >= 70 ? 'good' : 'warn'}">${convRate}</div>
+              <div class="conv-label">Conversion Rate</div>
+            </div>
+            <div class="conv-item">
+              <div class="conv-value danger">${first - last}</div>
+              <div class="conv-label">Total Drop-offs</div>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    document.getElementById("funnel-tabs").addEventListener("click", e => {
+      const btn = e.target.closest(".funnel-tab");
+      if (!btn) return;
+      const key = btn.dataset.key;
+      document.querySelectorAll(".funnel-tab").forEach(b => b.classList.toggle("active", b.dataset.key === key));
+      document.querySelectorAll(".funnel-content").forEach(p => p.classList.toggle("active", p.dataset.key === key));
+      requestAnimationFrame(() => {
+        document.querySelectorAll(".funnel-content.active [data-width]").forEach(el => {
+          el.style.width = "0%";
+          requestAnimationFrame(() => { el.style.width = el.dataset.width + "%"; });
+        });
+      });
+    });
+  }
+
+  // Fetch all endpoints and render
+
+  async function init() {
+    try {
+      const [summary, registration, features, funnels] = await Promise.all([
+        fetch("/api/summary").then(r => r.json()),
+        fetch("/api/registration").then(r => r.json()),
+        fetch("/api/features").then(r => r.json()),
+        fetch("/api/funnels").then(r => r.json()),
+      ]);
+
+      document.getElementById("loading").style.display   = "none";
+      document.getElementById("dashboard").style.display = "block";
+
+      renderScorecards(summary);
+      renderRegistration(registration);
+      renderFunnels(funnels);
+      renderFeatures(features);
+
+      animateBars();
+
+      document.getElementById("lastUpdated").textContent =
+        "Mock data · " + new Date(summary.generatedAt).toLocaleString("en-UG");
+
+    } catch (err) {
+      document.getElementById("loading").innerHTML =
+        `<div style="color:#c0392b; text-align:center;">
+           <div style="font-size:24px; margin-bottom:8px;">⚠️</div>
+           <div>Could not load data: <strong>${err.message}</strong></div>
+         </div>`;
+    }
+  }
+
+  init();
+</script>
+
+</body>
+</html>

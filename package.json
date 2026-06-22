@@ -1,0 +1,8 @@
+{
+  "name": "rukapay-subscriber-analytics",
+  "version": "2.0.0",
+  "description": "RukaPay subscriber analytics dashboard prototype",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.18.2" }
+}
